@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trae CN 账号中心</title>
+<style>
+  :root{
+    --bg:#0e1013; --panel:#161a20; --panel2:#1d222a; --line:#262d36;
+    --txt:#e6eaf0; --dim:#8b95a3; --dim2:#5d6673;
+    --accent:#4d9fff; --green:#3ddc84; --red:#ff5f5f; --amber:#ffb454;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 24px 60px}
+
+  header{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  h1{font-size:19px;font-weight:600;margin:0;letter-spacing:.2px}
+  .badge{font-size:11px;color:var(--dim);border:1px solid var(--line);
+         border-radius:20px;padding:2px 9px}
+  .spacer{flex:1}
+  button{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);
+         border-radius:8px;padding:7px 14px;cursor:pointer;transition:.15s}
+  button:hover{border-color:#3a4452;background:#232a34}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#06121f;font-weight:600}
+  button.primary:hover{background:#5fa9ff}
+  button.ghost{background:transparent}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .sub{color:var(--dim);font-size:12.5px;margin:0 0 22px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+        padding:18px 18px 14px;position:relative;overflow:hidden}
+  .card.on{border-color:#2b4a33}
+  .card.on::after{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--green)}
+
+  .row{display:flex;align-items:center;gap:9px}
+  .name{font-size:16px;font-weight:600}
+  .note{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:5px;
+        padding:1px 6px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dim2);flex:0 0 auto}
+  .dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(61,220,132,.14)}
+  .state{font-size:12px;color:var(--dim)}
+  .state.on{color:var(--green)}
+
+  .kv{margin-top:14px;display:grid;grid-template-columns:72px 1fr;gap:7px 10px;font-size:12.5px}
+  .k{color:var(--dim2)}
+  .v{color:var(--txt);word-break:break-all}
+  .v.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--dim)}
+  .v.warn{color:var(--amber)}
+  .v.bad{color:var(--red)}
+
+  .balance{display:flex;align-items:baseline;gap:7px;margin-top:15px}
+  .balance b{font-size:26px;font-weight:650;letter-spacing:-.5px}
+  .balance span{font-size:11.5px;color:var(--dim)}
+  .bar{height:4px;border-radius:3px;background:#232a34;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#3f7fd6,#4d9fff)}
+
+  .alert{margin-top:12px;font-size:12px;border-radius:8px;padding:8px 10px;
+         background:rgba(255,95,95,.09);border:1px solid rgba(255,95,95,.28);color:#ff9b9b}
+  .alert.calm{background:rgba(61,220,132,.07);border-color:rgba(61,220,132,.2);color:#8fe3b4}
+
+  .actions{display:flex;gap:8px;margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
+  .actions button{flex:1;padding:7px 0;font-size:12.5px}
+
+  footer{margin-top:26px;color:var(--dim2);font-size:11.5px;line-height:1.9}
+  footer code{color:var(--dim);font-family:ui-monospace,Consolas,monospace}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;
+         background:#232a34;border:1px solid var(--line);padding:9px 16px;border-radius:9px;
+         font-size:12.5px;transition:.25s;pointer-events:none;max-width:70vw}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .spin{display:inline-block;width:11px;height:11px;border:2px solid var(--line);
+        border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite;
+        vertical-align:-1px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Trae CN 账号中心</h1>
+    <span class="badge" id="mode">多实例并行</span>
+    <div class="spacer"></div>
+    <button id="btnRefresh" class="ghost">刷新</button>
+    <button id="btnStopAll">全部关闭</button>
+    <button id="btnStartAll" class="primary">全部启动</button>
+  </header>
+  <p class="sub" id="sub">每个账号独立数据目录，互不干扰，可同时运行。</p>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>
+    <div id="paths"></div>
+    <div>积分口径：余额为服务端总余额；「临期」指 3 天内到期的批次笔数，扣减按过期时间从早到晚（FIFO）。
+      接口只返回每笔的已用额度，不返回每笔剩余。</div>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let busy = false;
+
+function fmtTs(sec){
+  if(!sec) return '—';
+  const d = new Date(sec*1000);
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fmtSize(b){
+  if(!b) return '—';
+  const m = b/1048576;
+  return m >= 1024 ? (m/1024).toFixed(1)+' GB' : m.toFixed(1)+' MB';
+}
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+async function api(path, body){
+  const r = await fetch(path, body ? {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+  } : {});
+  return r.json();
+}
+
+function card(a){
+  const c = a.credits || {};
+  const logged = a.loggedIn;
+  const expSoon = a.tokenExp && (a.tokenExp - Date.now()/1000) < 86400*2;
+  const bal = c.balance !== undefined && c.balance !== null ? Number(c.balance).toLocaleString('en-US',{maximumFractionDigits:2}) : '—';
+  const ratio = c.ratio != null ? Math.round(c.ratio*1000)/10 : null;
+
+  let alertHtml = '';
+  if(!a.exists){
+    alertHtml = `<div class="alert">数据目录不存在，首次启动后需要在里面登录一次</div>`;
+  } else if(!logged){
+    alertHtml = `<div class="alert">登录态无效或已过期，启动后在客户端里重新登录</div>`;
+  } else if(c.nearCount > 0){
+    alertHtml = `<div class="alert">${c.nearCount} 笔批次 3 天内到期${c.nearUnused ? `，其中 ${c.nearUnused} 笔还没动过` : '（都已在消耗）'}</div>`;
+  } else if(c.error){
+    alertHtml = `<div class="alert">积分查询失败：${c.error}</div>`;
+  } else {
+    alertHtml = `<div class="alert calm">3 天内无批次到期</div>`;
+  }
+
+  return `<div class="card ${a.running?'on':''}">
+    <div class="row">
+      <span class="dot ${a.running?'on':''}"></span>
+      <span class="name">${a.name}</span>
+      ${a.note?`<span class="note">${a.note}</span>`:''}
+      <div class="spacer"></div>
+      <span class="state ${a.running?'on':''}">${a.running?`运行中 · PID ${a.pids[0]}${a.pids.length>1?` +${a.pids.length-1}`:''}`:'未启动'}</span>
+    </div>
+
+    <div class="kv">
+      <span class="k">账号 ID</span><span class="v mono">${a.userId || '—'}</span>
+      <span class="k">登录态</span>
+      <span class="v ${expSoon?'warn':''}">${logged?('有效至 '+fmtTs(a.tokenExp)):(a.exists?'已失效，需重新登录':'—')}</span>
+      <span class="k">数据目录</span><span class="v mono">${a.dataDir}</span>
+      <span class="k">本地会话库</span><span class="v">${fmtSize(a.dbSize)}</span>
+    </div>
+
+    <div class="balance"><b>${bal}</b><span>积分余额${c.total?` · 已用 ${Math.round(c.used)}/${Math.round(c.total)}`:''}</span></div>
+    <div class="bar"><i style="width:${ratio==null?0:Math.min(ratio,100)}%"></i></div>
+
+    ${alertHtml}
+
+    <div class="actions">
+      <button data-act="${a.running?'stop':'start'}" data-id="${a.id}" class="${a.running?'':'primary'}">${a.running?'关闭':'启动'}</button>
+      <button data-act="reveal" data-id="${a.id}" class="ghost">打开目录</button>
+    </div>
+  </div>`;
+}
+
+async function load(){
+  if(busy) return;
+  busy = true;
+  $('#sub').innerHTML = '<span class="spin"></span>正在读取各账号状态…';
+  try{
+    const d = await api('/api/accounts');
+    if(!d.ok) throw new Error(d.msg||'读取失败');
+    $('#grid').innerHTML = d.accounts.map(card).join('') ||
+      '<div class="sub">还没有账号，编辑 accounts.json 添加</div>';
+    $('#sub').textContent = `共 ${d.accounts.length} 个账号 · ${d.accounts.filter(a=>a.running).length} 个正在运行`;
+    $('#paths').innerHTML = `配置：<code>${d.configPath}</code><br>默认数据目录：<code>${d.defaultDataDir}</code>`;
+  }catch(e){
+    $('#sub').textContent = '读取失败：' + e.message;
+  }finally{ busy = false; }
+}
+
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-act]');
+  if(!b) return;
+  const {act, id} = b.dataset;
+  const labels = {start:'正在启动…', stop:'正在关闭…', reveal:'打开中…'};
+  b.disabled = true; const old = b.textContent; b.textContent = labels[act] || '…';
+  const r = await api('/api/'+act, {id});
+  toast(r.msg || (r.ok?'完成':'失败'));
+  await load();
+  b.disabled = false; b.textContent = old;
+});
+
+$('#btnStartAll').onclick = async e => {
+  e.target.disabled = true; const old = e.target.textContent;
+  e.target.textContent = '启动中…';
+  const r = await api('/api/start-all', {});
+  toast(r.msg); await load();
+  e.target.disabled = false; e.target.textContent = old;
+};
+$('#btnStopAll').onclick = async e => {
+  e.target.disabled = true; const old = e.target.textContent;
+  e.target.textContent = '关闭中…';
+  const r = await api('/api/stop-all', {});
+  toast(r.msg); await load();
+  e.target.disabled = false; e.target.textContent = old;
+};
+$('#btnRefresh').onclick = async () => {
+  await api('/api/refresh', {});
+  toast('已刷新登录态与积分');
+  load();
+};
+
+load();
+setInterval(() => { if(!busy && !document.hidden) load(); }, 20000);
+</script>
+</body>
+</html>
