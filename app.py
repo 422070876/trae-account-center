@@ -455,6 +455,69 @@ def usage_summary(token):
     }
 
 
+GROUP_ORDER = ["会员积分", "每月登录积分", "每日签到", "平台活动", "其他"]
+GROUP_SHORT = {
+    "会员积分": "会员",
+    "每月登录积分": "登录",
+    "每日签到": "签到",
+    "平台活动": "活动",
+    "其他": "其他",
+}
+
+
+def pack_group(p, desc):
+    """归属哪一类积分：优先用接口的 group_name，没有再按文案推断。"""
+    g = (p.get("group_name") or "").strip()
+    if g in GROUP_ORDER:
+        return g
+    if g:
+        # 接口里出现过"每月登录积分""会员积分"等，做一次关键字归一
+        for k in GROUP_ORDER:
+            if k in g:
+                return k
+        if "登录" in g:
+            return "每月登录积分"
+        if "签到" in g:
+            return "每日签到"
+        if "会员" in g:
+            return "会员积分"
+    d = desc or ""
+    if "会员" in d:
+        return "会员积分"
+    if "登录" in d:
+        return "每月登录积分"
+    if "签到" in d:
+        return "每日签到"
+    if "返还" in d or "活动" in d or "赠送" in d:
+        return "平台活动"
+    return "其他"
+
+
+def group_sum(rows):
+    """按来源汇总：会员积分 / 每月登录 / 每日签到 / 平台活动。没这个来源就不出现。"""
+    agg = {}
+    for r in rows:
+        g = r.get("group") or "其他"
+        d = agg.setdefault(g, {"name": g, "short": GROUP_SHORT.get(g, g), "count": 0,
+                               "limit": 0.0, "used": 0.0, "left": 0.0})
+        d["count"] += 1
+        d["limit"] += r["limit"]
+        d["used"] += r["used"]
+        d["left"] += r["left"]
+    out = []
+    for g in GROUP_ORDER:
+        if g in agg:
+            d = agg.pop(g)
+            for k in ("limit", "used", "left"):
+                d[k] = round(d[k], 2)
+            out.append(d)
+    for g, d in agg.items():  # 兜底：未预料的分类排在最后
+        for k in ("limit", "used", "left"):
+            d[k] = round(d[k], 2)
+        out.append(d)
+    return out
+
+
 def usage_detail(token):
     """每笔批次的明细：到期时间、总额、已用、剩余。剩余为 0 的批次过期无损失。"""
     try:
@@ -473,16 +536,21 @@ def usage_detail(token):
         used = (p.get("usage") or {}).get("credits_amount") or 0
         if limit is None:
             continue  # 不含积分额度的权益包（如"免费"），不参与统计
+        desc = p.get("display_desc") or "—"
+        grp = pack_group(p, desc)
         rows.append({
             "end": end,
-            "desc": p.get("display_desc") or "—",
+            "desc": desc,
+            "group": grp,
+            "groupShort": GROUP_SHORT.get(grp, grp),
             "limit": round(float(limit), 2),
             "used": round(float(used), 2),
             "left": round(float(limit) - float(used), 2),
             "expired": bool(end and end <= t),
             "days": round((end - t) / 86400, 2) if end else None,
         })
-    rows.sort(key=lambda r: r["end"] or 9e18)
+    # 还有剩余的排前面：一眼能看到真正能用的额度，已用光的沉到底部
+    rows.sort(key=lambda r: (r["left"] <= 0, r["end"] or 9e18))
     live = [r for r in rows if not r["expired"]]
     return {
         "ok": True,
@@ -492,6 +560,7 @@ def usage_detail(token):
         "used": (j.get("usage_summary") or {}).get("consumed_amount"),
         "liveLeft": round(sum(r["left"] for r in live if r["left"] > 0), 2),
         "nearDays": NEAR_DAYS,
+        "groups": group_sum(rows),
         "rows": rows,
     }
 

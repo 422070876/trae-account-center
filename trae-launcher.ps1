@@ -999,9 +999,26 @@ function Show-CreditsDetail($acc, [switch]$NoModal) {
     $t3.Size = New-Object System.Drawing.Size -ArgumentList 434, 18
     $dlg.Controls.Add($t3)
 
+    # 按来源汇总：会员积分 / 每月登录 / 每日签到 / 平台活动，没这个来源就不出现
+    $grpParts = @()
+    foreach ($g in @($d.groups)) {
+        if ($null -eq $g) { continue }
+        $gl = [double]$g.left
+        $gt = [double]$g.limit
+        $grpParts += ('{0} {1:N0}/{2:N0}' -f [string]$g.short, $gl, $gt)
+    }
+    $t4 = New-Object System.Windows.Forms.Label
+    $t4.Text = $(if ($grpParts.Count -gt 0) { $grpParts -join ' · ' } else { '' })
+    $t4.Font = $fontSmall
+    $t4.ForeColor = $cText
+    $t4.BackColor = $cBg
+    $t4.Location = New-Object System.Drawing.Point -ArgumentList 18, 84
+    $t4.Size = New-Object System.Drawing.Size -ArgumentList 434, 18
+    $dlg.Controls.Add($t4)
+
     $grid = New-Object System.Windows.Forms.DataGridView
-    $grid.Location = New-Object System.Drawing.Point -ArgumentList 18, 88
-    $grid.Size = New-Object System.Drawing.Size -ArgumentList 434, 364
+    $grid.Location = New-Object System.Drawing.Point -ArgumentList 18, 108
+    $grid.Size = New-Object System.Drawing.Size -ArgumentList 434, 340
     $grid.BackgroundColor = $cCard
     $grid.BorderStyle = [System.Windows.Forms.BorderStyle]::None
     $grid.GridColor = $cBorder
@@ -1028,11 +1045,11 @@ function Show-CreditsDetail($acc, [switch]$NoModal) {
     $grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = $cCard
 
     foreach ($col in @(
-        @{ N = '到期'; W = 118 },
-        @{ N = '剩余'; W = 76 },
-        @{ N = '总额'; W = 66 },
-        @{ N = '状态'; W = 96 },
-        @{ N = '类型'; W = 88 }
+        @{ N = '到期'; W = 112 },
+        @{ N = '剩余'; W = 70 },
+        @{ N = '总额'; W = 60 },
+        @{ N = '来源'; W = 58 },
+        @{ N = '状态'; W = 92 }
     )) {
         $c = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
         $c.HeaderText = $col.N
@@ -1052,8 +1069,10 @@ function Show-CreditsDetail($acc, [switch]$NoModal) {
         elseif ($left -le 0) { $state = '已用光' }
         elseif ($null -ne $days -and $days -le $nd) { $state = ('{0} 天内作废' -f $nd) }
         else { $state = '有效' }
-        $i = $grid.Rows.Add($whenTxt, (Format-Num $left), (Format-Num $r.limit), $state, [string]$r.desc)
+        $gs = if ($r.groupShort) { [string]$r.groupShort } else { [string]$r.group }
+        $i = $grid.Rows.Add($whenTxt, (Format-Num $left), (Format-Num $r.limit), $gs, $state)
         $row = $grid.Rows[$i]
+        $row.Cells[3].ToolTipText = ('{0} · {1}' -f [string]$r.group, [string]$r.desc)
         if ($r.expired -or $left -le 0) {
             $row.DefaultCellStyle.ForeColor = $cMuted
         } elseif ($null -ne $days -and $days -le $nd) {
@@ -1065,15 +1084,15 @@ function Show-CreditsDetail($acc, [switch]$NoModal) {
     $dlg.Controls.Add($grid)
 
     $foot = New-Object System.Windows.Forms.Label
-    $foot.Text = '剩余 = 总额 − 已用。剩余为 0 的批次到期不影响余额，灰色行即为这些。'
+    $foot.Text = '灰色行 = 已用光，过期不影响余额。会员/登录是整笔额度，签到一天一笔。'
     $foot.Font = $fontSmall
     $foot.ForeColor = $cMuted
     $foot.BackColor = $cBg
-    $foot.Location = New-Object System.Drawing.Point -ArgumentList 18, 460
-    $foot.Size = New-Object System.Drawing.Size -ArgumentList 330, 34
+    $foot.Location = New-Object System.Drawing.Point -ArgumentList 18, 452
+    $foot.Size = New-Object System.Drawing.Size -ArgumentList 330, 30
     $dlg.Controls.Add($foot)
 
-    $close = New-FlatButton '关闭' 356 470 96 30 $false
+    $close = New-FlatButton '关闭' 356 462 96 30 $false
     $close.Add_Click({ param($s, $e) $dlg.Close() }.GetNewClosure())
     $dlg.Controls.Add($close)
     $dlg.CancelButton = $close
